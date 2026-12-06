@@ -1,0 +1,262 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Asistente RAG - Vacantes Tecnológicas</title>
+    <style>
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+        }
+        body {
+            background-color: #f0f2f5;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+        }
+        .contenedor-principal {
+            width: 90%;
+            max-width: 850px;
+            height: 88vh;
+            background: #ffffff;
+            border-radius: 14px;
+            box-shadow: 0 8px 24px rgba(0,0,0,0.12);
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+        }
+        /* Encabezado con Logo (como en el diagrama) */
+        .encabezado {
+            display: flex;
+            align-items: center;
+            gap: 15px;
+            padding: 16px 24px;
+            background-color: #1e293b;
+            color: #ffffff;
+        }
+        .logo-circulo {
+            width: 48px;
+            height: 48px;
+            border-radius: 50%;
+            background: linear-gradient(135deg, #3b82f6, #06b6d4);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: bold;
+            font-size: 16px;
+            letter-spacing: 1px;
+            flex-shrink: 0;
+            border: 2px solid #ffffff;
+        }
+        .encabezado-info h1 {
+            font-size: 18px;
+            font-weight: 600;
+        }
+        .encabezado-info p {
+            font-size: 12px;
+            color: #cbd5e1;
+        }
+        /* Área de mensajes Usuario / IA */
+        .historial-chat {
+            flex: 1;
+            padding: 20px 24px;
+            overflow-y: auto;
+            display: flex;
+            flex-direction: column;
+            gap: 14px;
+            background-color: #f8fafc;
+        }
+        .mensaje {
+            max-width: 80%;
+            padding: 12px 16px;
+            border-radius: 12px;
+            line-height: 1.5;
+            font-size: 14.5px;
+            white-space: pre-wrap;
+        }
+        .mensaje-usuario {
+            align-self: flex-end;
+            background-color: #2563eb;
+            color: #ffffff;
+            border-bottom-right-radius: 2px;
+        }
+        .mensaje-ia {
+            align-self: flex-start;
+            background-color: #ffffff;
+            color: #1e293b;
+            border: 1px solid #e2e8f0;
+            border-bottom-left-radius: 2px;
+        }
+        .etiqueta {
+            font-weight: 700;
+            font-size: 12px;
+            display: block;
+            margin-bottom: 4px;
+            opacity: 0.85;
+        }
+        .fuentes {
+            margin-top: 8px;
+            padding-top: 6px;
+            border-top: 1px dashed #cbd5e1;
+            font-size: 12px;
+            color: #475569;
+            font-weight: 600;
+        }
+        .caja-contexto {
+            margin-top: 8px;
+            padding: 8px;
+            background: #f1f5f9;
+            border-left: 3px solid #64748b;
+            font-size: 12px;
+            color: #334155;
+        }
+        /* Barra inferior con pregunta */
+        .barra-entrada {
+            display: flex;
+            gap: 10px;
+            padding: 16px 24px;
+            background-color: #ffffff;
+            border-top: 1px solid #e2e8f0;
+        }
+        .barra-entrada input {
+            flex: 1;
+            padding: 12px 16px;
+            border: 1px solid #cbd5e1;
+            border-radius: 8px;
+            font-size: 15px;
+            outline: none;
+        }
+        .barra-entrada input:focus {
+            border-color: #2563eb;
+        }
+        .barra-entrada button {
+            padding: 12px 22px;
+            background-color: #2563eb;
+            color: #ffffff;
+            border: none;
+            border-radius: 8px;
+            font-size: 15px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: background 0.2s;
+        }
+        .barra-entrada button:hover {
+            background-color: #1d4ed8;
+        }
+        .barra-entrada button:disabled {
+            background-color: #94a3b8;
+            cursor: not-allowed;
+        }
+    </style>
+</head>
+<body>
+
+<div class="contenedor-principal">
+    <div class="encabezado">
+        <div class="logo-circulo">RAG</div>
+        <div class="encabezado-info">
+            <h1>Asistente de Vacantes Tecnológicas</h1>
+            <p>Consulta basada en documento PDF (Ollama + LangChain)</p>
+        </div>
+    </div>
+
+    <div class="historial-chat" id="historial">
+        <div class="mensaje mensaje-ia">
+            <span class="etiqueta">IA:</span>
+            Hola. Puedes preguntarme sobre las vacantes, sueldos, modalidades o requisitos incluidos en el catálogo PDF.
+        </div>
+    </div>
+
+    <form class="barra-entrada" id="formulario">
+        <input 
+            type="text" 
+            id="inputPregunta" 
+            placeholder="¿Qué vacante es 100% remota o cuánto pagan?..." 
+            autocomplete="off" 
+            required
+        >
+        <button type="submit" id="btnEnviar">Preguntar</button>
+    </form>
+</div>
+
+<script>
+    const formulario = document.getElementById("formulario");
+    const inputPregunta = document.getElementById("inputPregunta");
+    const historial = document.getElementById("historial");
+    const btnEnviar = document.getElementById("btnEnviar");
+
+    function agregarMensaje(remitente, texto, fuentes = null, contexto = null) {
+        const div = document.createElement("div");
+        div.className = `mensaje ${remitente === "Usuario" ? "mensaje-usuario" : "mensaje-ia"}`;
+
+        const etiqueta = document.createElement("span");
+        etiqueta.className = "etiqueta";
+        etiqueta.textContent = `${remitente}:`;
+        div.appendChild(etiqueta);
+
+        const contenido = document.createElement("div");
+        contenido.textContent = texto;
+        div.appendChild(contenido);
+
+        if (contexto) {
+            const divCtx = document.createElement("div");
+            divCtx.className = "caja-contexto";
+            divCtx.textContent = "Contexto recuperado:\n" + contexto;
+            div.appendChild(divCtx);
+        }
+
+        if (fuentes && fuentes.length > 0) {
+            const divFuentes = document.createElement("div");
+            divFuentes.className = "fuentes";
+            divFuentes.textContent = `Fuentes: página(s) ${fuentes.join(", ")}`;
+            div.appendChild(divFuentes);
+        }
+
+        historial.appendChild(div);
+        historial.scrollTop = historial.scrollHeight;
+        return div;
+    }
+
+    formulario.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const pregunta = inputPregunta.value.trim();
+        if (!pregunta) return;
+
+        agregarMensaje("Usuario", pregunta);
+        inputPregunta.value = "";
+        inputPregunta.disabled = true;
+        btnEnviar.disabled = true;
+
+        const cargando = agregarMensaje("IA", "Consultando documento y generando respuesta...");
+
+        try {
+            const res = await fetch("/preguntar", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ pregunta })
+            });
+            const data = await res.json();
+            cargando.remove();
+
+            if (data.error) {
+                agregarMensaje("IA", "Error: " + data.error);
+            } else {
+                agregarMensaje("IA", data.respuesta, data.fuentes, data.contexto);
+            }
+        } catch (err) {
+            cargando.remove();
+            agregarMensaje("IA", "Error de conexión con el servidor local.");
+        } finally {
+            inputPregunta.disabled = false;
+            btnEnviar.disabled = false;
+            inputPregunta.focus();
+        }
+    });
+</script>
+
+</body>
+</html>
